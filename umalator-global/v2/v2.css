@@ -897,6 +897,27 @@ body {
   flex: 1;
 }
 
+.v2-notification a {
+  color: inherit;
+  font-weight: 700;
+  text-underline-offset: 2px;
+}
+
+@media (max-width: 640px) {
+  .v2-notification {
+    font-size: 12px;
+    padding-left: var(--space-md);
+    padding-right: 40px;
+  }
+}
+
+/* Very narrow phones: even at 12px the full notice wraps under the header. */
+@media (max-width: 359px) {
+  .v2-notification-long {
+    display: none;
+  }
+}
+
 .v2-notification-close {
   position: absolute;
   right: var(--space-md);
