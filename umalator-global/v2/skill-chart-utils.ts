@@ -56,6 +56,14 @@ export function isPurpleSkill(id: string): boolean {
 	return iconId[iconId.length - 1] === '4';
 }
 
+function isEvolutionSkillForUma(skillId: string, outfitId: string): boolean {
+	return skilldata[skillId]?.rarity === 6 && (
+		skillId[0] === '4' ||
+		skillId === '92111091' ||
+		(outfitId.length === 6 && skillId.startsWith(outfitId))
+	);
+}
+
 /**
  * Skill groups sorted by rarity and upgraded/downgraded status
  * Used for SP cost calculation
@@ -80,17 +88,21 @@ export const skillGroups = Object.keys(skilldata).sort((a, b) =>
 
 export function addImplicitZeroHintSkills(
 	hints: Record<string, number>,
-	outfitId: string
+	outfitId: string,
+	ownedSkills: string[] = []
 ): Record<string, number> {
+	const isAvailableSkill = (skillId: string) =>
+		Object.prototype.hasOwnProperty.call(skilldata, skillId) &&
+		!notInGameSkillSet.has(skillId) &&
+		!isPurpleSkill(skillId) &&
+		(skilldata[skillId].rarity !== 6 || isEvolutionSkillForUma(skillId, outfitId));
 	const result = Object.fromEntries(
 		Object.entries(hints).filter(([skillId]) =>
-			!notInGameSkillSet.has(skillId) && !isPurpleSkill(skillId)
+			isAvailableSkill(skillId)
 		)
 	);
 	const addHint = (skillId: string, level: number) => {
-		if (Object.prototype.hasOwnProperty.call(skilldata, skillId) &&
-			!notInGameSkillSet.has(skillId) &&
-			!isPurpleSkill(skillId)) {
+		if (isAvailableSkill(skillId)) {
 			result[skillId] = Math.max(result[skillId] ?? 0, level);
 		}
 	};
@@ -122,7 +134,11 @@ export function addImplicitZeroHintSkills(
 		}
 	}
 
-	for (const skillId of Object.keys(result)) {
+	const hintAndOwnedSkills = new Set([
+		...Object.keys(result),
+		...ownedSkills.filter(isAvailableSkill),
+	]);
+	for (const skillId of hintAndOwnedSkills) {
 		const groupId = skillmeta[skillId]?.groupId;
 		const group = groupId ? skillGroups.get(groupId) : undefined;
 		const skillIndex = group?.indexOf(skillId) ?? -1;
@@ -146,8 +162,9 @@ export function isSkillHiddenByOwned(skillId: string, ownedSkills: ReadonlyMap<s
  * Hint levels 4-5: 30% + 5% per level above 3
  */
 function scaleBaseCost(baseCost: number, hint: number, fastLearner: boolean): number {
-	const hintDiscount = hint <= 3 ? 0.1 * hint : 0.3 + 0.05 * (hint - 3);
-	return Math.floor(baseCost * (1 - hintDiscount) * (fastLearner ? 0.9 : 1));
+	const hintCostPercent = hint <= 3 ? 100 - 10 * hint : 65 - 5 * (hint - 4);
+	const fastLearnerPercent = fastLearner ? 90 : 100;
+	return Math.floor(baseCost * hintCostPercent * fastLearnerPercent / 10000);
 }
 
 /**
@@ -170,10 +187,10 @@ export function calculateSkillCost(
 	const targetIndex = group.indexOf(id);
 	if (targetIndex < 0) return 0;
 	const ownedIndex = existing ? group.indexOf(existing) : -1;
-	if (ownedIndex >= targetIndex) return 0;
+	const firstUnownedIndex = ownedIndex >= targetIndex ? -1 : ownedIndex;
 	let cost = 0;
 
-	for (let i = ownedIndex + 1; i <= targetIndex; ++i) {
+	for (let i = firstUnownedIndex + 1; i <= targetIndex; ++i) {
 		const hint = hints.get(group[i]) || 0;
 		cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
 	}
@@ -339,7 +356,7 @@ export function isGeneralSkill(id: string): boolean {
 
 /**
  * Get base list of skills to test in chart mode.
- * Filters to general skills only (no character-specific uniques).
+ * Includes general skills and evolutions available to the selected outfit.
  *
  * When `hideNotInGame` is true, ALSO pre-filters out skills that aren't on
  * the live Global server (per not-in-game.json). This saves chart-mode
@@ -348,7 +365,7 @@ export function isGeneralSkill(id: string): boolean {
  */
 export function getBaseSkillsToTest(uma: UmaState, hideNotInGame: boolean = false): string[] {
 	return Object.keys(skilldata).filter(id => {
-		if (!isGeneralSkill(id)) return false;
+		if (!isGeneralSkill(id) && !isEvolutionSkillForUma(id, uma.outfitId)) return false;
 		if (hideNotInGame && notInGameSkillSet.has(id)) return false;
 		return true;
 	});
@@ -358,7 +375,8 @@ export function getSkillsForChartList(
 	selection: string,
 	hints: Map<string, number>,
 	customLists: SavedSkillList[],
-	hideNotInGame: boolean
+	hideNotInGame: boolean,
+	outfitId: string = ''
 ): string[] {
 	let ids: string[];
 	if (selection === 'inherited') {
@@ -369,7 +387,9 @@ export function getSkillsForChartList(
 		const list = customLists.find(item => `custom:${item.id}` === selection);
 		ids = list?.skillIds ?? [];
 	} else {
-		ids = Object.keys(skilldata).filter(isGeneralSkill);
+		ids = Object.keys(skilldata).filter(id =>
+			isGeneralSkill(id) || isEvolutionSkillForUma(id, outfitId)
+		);
 	}
 
 	return [...new Set(ids)].filter(id =>

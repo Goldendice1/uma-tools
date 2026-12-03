@@ -1,5 +1,5 @@
 import test from 'tape';
-import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateSkillCost, filterChartSkillsByVisibility, getActivateableSkills, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
+import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateSkillCost, filterChartSkillsByVisibility, getActivateableSkills, getBaseSkillsToTest, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
 import skillmeta from '../../skill_meta.json';
 import courseData from '../course_data.json';
 import type { CourseData } from '../../uma-skill-tools/CourseData';
@@ -7,7 +7,7 @@ import { buildRaceParameters } from './simulation-utils';
 import { defaultUmaState } from './uma-panel';
 
 test('chart visibility filters exclude hidden skills before simulation', t => {
-	const ids = ['200011', '200142', '200013', '106701211'];
+	const ids = ['200011', '200142', '200013', '202731'];
 	const ownedGroup = skillmeta['200142']?.groupId;
 	t.ok(ownedGroup, 'owned skill has a group');
 	const hidden = filterChartSkillsByVisibility(ids, {
@@ -61,6 +61,13 @@ test('skill list modes select imported hints, inherited skills, and saved custom
 		{ id: 'my-list', name: 'My list', skillIds: ['200011', 'unknown'] },
 	], false);
 	t.deepEqual(customSkills, ['200011']);
+
+	const evolutionSkills = getSkillsForChartList('all', new Map(), [], false, '100101');
+	t.ok(evolutionSkills.includes('100101111'), 'the selected Uma evolution is available');
+	t.notOk(evolutionSkills.includes('100102111'), 'another outfit evolution is excluded');
+	const baseSkills = getBaseSkillsToTest({ ...defaultUmaState, outfitId: '100101' });
+	t.ok(baseSkills.includes('100101111'), 'the base simulation list includes the selected Uma evolution');
+	t.notOk(baseSkills.includes('100102111'), 'the base simulation list excludes another outfit evolution');
 	t.end();
 });
 
@@ -111,6 +118,25 @@ test('same-rarity skill continuations inherit the shared hint level', t => {
 	t.end();
 });
 
+test('imported evolutionary hints are limited to the selected outfit', t => {
+	const hints = addImplicitZeroHintSkills({
+		'100101111': 2,
+		'100102111': 3,
+	}, '100101');
+
+	t.equal(hints['100101111'], 2, 'the selected outfit evolution hint is kept');
+	t.notOk(Object.prototype.hasOwnProperty.call(hints, '100102111'), 'another outfit evolution hint is discarded');
+	t.end();
+});
+
+test('purchased skills seed level-zero prerequisite hints without becoming hints themselves', t => {
+	const hints = addImplicitZeroHintSkills({}, '', ['200531']);
+
+	t.equal(hints['200532'], 0, 'the purchased gold skill exposes its prerequisite');
+	t.notOk(Object.prototype.hasOwnProperty.call(hints, '200531'), 'the purchased skill is not added as a hint');
+	t.end();
+});
+
 test('grade-down hints do not infer unavailable upgrade skills', t => {
 	const hints = addImplicitZeroHintSkills({
 		'202302': 2,
@@ -150,7 +176,7 @@ test('skill SP cost deducts owned prerequisites and Fast Learner discount', t =>
 
 	t.ok(regularCost > 0);
 	t.ok(prerequisiteOwnedCost < regularCost);
-	t.equal(alreadyOwnedCost, 0);
+	t.equal(alreadyOwnedCost, regularCost, 'owned skill retains its acquisition cost in the chart');
 	t.ok(fastLearnerCost < regularCost);
 	t.end();
 });
@@ -177,8 +203,9 @@ test('owned skill SP total applies hint and Fast Learner discounts', t => {
 	const baseCost = (skillmeta as Record<string, { baseCost?: number }>)[skillId]?.baseCost ?? 0;
 	const hints = new Map([[skillId, 3]]);
 
-	t.equal(calculateOwnedSkillCost([skillId], hints), Math.floor(baseCost * 0.7));
-	t.equal(calculateOwnedSkillCost([skillId], hints, true), Math.floor(baseCost * 0.7 * 0.9));
+	t.equal(calculateOwnedSkillCost([skillId], hints), 63, 'hint discounts preserve exact integer prices');
+	t.equal(calculateOwnedSkillCost([skillId], hints, true), 56);
+	t.equal(calculateSkillCost(skillId, hints, new Map()), 63);
 	t.end();
 });
 

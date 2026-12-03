@@ -21,9 +21,8 @@ test('Umadump import adds prerequisite and awakening skills at level 0 without u
 				power: 900,
 				guts: 700,
 				wiz: 1000,
-				skill_array: [],
+				skill_array: [{ skill_id: 200531, level: 1 }],
 				skill_tips_array: [
-					{ group_id: 20053, rarity: 2, level: 1 },
 					{ group_id: 20166, rarity: 2, level: 1 },
 					{ group_id: 20237, rarity: 2, level: 3 },
 					{ group_id: 20001, rarity: 6, level: 1 },
@@ -48,6 +47,7 @@ test('Umadump import adds prerequisite and awakening skills at level 0 without u
 	for (const skillId of ['200202', '200532', '201661', '202372', '201452', '201611', '201612']) {
 		t.equal(uma.skillHints[skillId], 0, `${skillId} is available at level 0`);
 	}
+	t.notOk(Object.prototype.hasOwnProperty.call(uma.skillHints, '200531'), 'the purchased skill is not shown as a hint');
 	for (const skillId of ['100341', '106701211', '111901111', '200014']) {
 		t.notOk(Object.prototype.hasOwnProperty.call(uma.skillHints, skillId), `${skillId} is excluded from imported hints`);
 	}
