@@ -1,6 +1,7 @@
 import type { CourseData } from '../../uma-skill-tools/CourseData';
 
 export type TeamTrialsCategory = 'short' | 'mile' | 'medium' | 'long' | 'dirt';
+export type TeamTrialsSelection = TeamTrialsCategory | 'single';
 
 export const TEAM_TRIAL_CATEGORIES: { value: TeamTrialsCategory; label: string }[] = [
 	{ value: 'short', label: 'Sprint' },
@@ -9,6 +10,13 @@ export const TEAM_TRIAL_CATEGORIES: { value: TeamTrialsCategory; label: string }
 	{ value: 'long', label: 'Long' },
 	{ value: 'dirt', label: 'Dirt' },
 ];
+
+export function areSkillConditionsMatched(
+	requested: boolean,
+	selection: TeamTrialsSelection
+): boolean {
+	return requested || selection !== 'single';
+}
 
 const LONGCHAMP_TRACK_ID = 10201;
 const JRA_TRACK_IDS = new Set([10001, 10002, 10003, 10004, 10005, 10006, 10007, 10008, 10009, 10010]);

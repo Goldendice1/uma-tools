@@ -60,9 +60,6 @@ export function convertGameExport(obj: any): Record<string, any> | null {
 	const stratKey = STRATEGY_PROPER_KEYS[ci.race_running_style] || 'proper_running_style_senko';
 	const strategyAptitude = APT_MAP[ci[stratKey] || 7] || 'A';
 
-	// Mood: game 1-5 → our -2 to 2
-	const mood = Math.max(-2, Math.min(2, (ci.motivation || 3) - 3));
-
 	// Skills
 	const skills: string[] = [];
 	let uniqueLv = 1;
@@ -86,7 +83,7 @@ export function convertGameExport(obj: any): Record<string, any> | null {
 		distanceAptitude,
 		surfaceAptitude,
 		strategyAptitude,
-		mood,
+		mood: 0,
 		skills,
 		remainingSP: typeof ci.skill_point === 'number' ? ci.skill_point : undefined,
 		fastLearner: ci.fast_learner === true,

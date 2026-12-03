@@ -38,6 +38,7 @@ test('Umadump import reads the wrapped trainee and career data', t => {
 	const parsed = tryParseImportText(JSON.stringify(umadump));
 
 	t.equal(parsed.outfitId, '100101');
+	t.equal(parsed.mood, 0, 'game motivation is normalized to normal mood on import');
 	t.notOk('fans' in parsed, 'fan count is ignored when the UI does not model fan thresholds');
 	t.equal(parsed.remainingSP, 250);
 	t.equal(parsed.fastLearner, true);

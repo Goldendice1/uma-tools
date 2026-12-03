@@ -32,6 +32,7 @@ test('Umadump import adds prerequisite and awakening skills at level 0 without u
 					{ group_id: 20019, rarity: 1, level: 2 },
 					{ group_id: 20234, rarity: 1, level: 2 },
 				],
+				skill_point: 250,
 			},
 		},
 	};
@@ -43,6 +44,8 @@ test('Umadump import adds prerequisite and awakening skills at level 0 without u
 		t.end();
 		return;
 	}
+	t.equal(uma.mood, 0, 'imported trainee mood is normalized to normal');
+	t.deepEqual(uma.importedSkills, uma.skills, 'imported owned skills are recorded as the SP baseline');
 
 	for (const skillId of ['200202', '200532', '201661', '202372', '201452', '201611', '201612']) {
 		t.equal(uma.skillHints[skillId], 0, `${skillId} is available at level 0`);

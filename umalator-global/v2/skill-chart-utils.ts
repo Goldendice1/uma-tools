@@ -28,16 +28,19 @@ export interface ChartSkillVisibilityFilters {
 	hideNotInGame: boolean;
 	ownedSkills: ReadonlyMap<string, string>;
 	hiddenSkills: ReadonlySet<string>;
+	outfitId?: string;
 }
 
 export function isSkillHiddenByChartFilters(
 	skillId: string,
 	filters: ChartSkillVisibilityFilters
 ): boolean {
+	const isSelectedUmaEvolution = !!filters.outfitId &&
+		isEvolutionSkillForUma(skillId, filters.outfitId);
 	return filters.hiddenSkills.has(skillId) ||
 		(filters.hideOwned && isSkillHiddenByOwned(skillId, filters.ownedSkills)) ||
 		(filters.hidePurple && isPurpleSkill(skillId)) ||
-		(filters.hideNotInGame && notInGameSkillSet.has(skillId));
+		(filters.hideNotInGame && notInGameSkillSet.has(skillId) && !isSelectedUmaEvolution);
 }
 
 export function filterChartSkillsByVisibility(
@@ -93,7 +96,7 @@ export function addImplicitZeroHintSkills(
 ): Record<string, number> {
 	const isAvailableSkill = (skillId: string) =>
 		Object.prototype.hasOwnProperty.call(skilldata, skillId) &&
-		!notInGameSkillSet.has(skillId) &&
+		(!notInGameSkillSet.has(skillId) || isEvolutionSkillForUma(skillId, outfitId)) &&
 		!isPurpleSkill(skillId) &&
 		(skilldata[skillId].rarity !== 6 || isEvolutionSkillForUma(skillId, outfitId));
 	const result = Object.fromEntries(
@@ -187,12 +190,23 @@ export function calculateSkillCost(
 	const targetIndex = group.indexOf(id);
 	if (targetIndex < 0) return 0;
 	const ownedIndex = existing ? group.indexOf(existing) : -1;
-	const firstUnownedIndex = ownedIndex >= targetIndex ? -1 : ownedIndex;
 	let cost = 0;
 
-	for (let i = firstUnownedIndex + 1; i <= targetIndex; ++i) {
-		const hint = hints.get(group[i]) || 0;
-		cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
+	if (targetIndex === ownedIndex) {
+		for (let i = 0; i <= targetIndex; i++) {
+			const hint = hints.get(group[i]) || 0;
+			cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
+		}
+	} else if (targetIndex > ownedIndex) {
+		for (let i = ownedIndex + 1; i <= targetIndex; i++) {
+			const hint = hints.get(group[i]) || 0;
+			cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
+		}
+	} else if (targetIndex < ownedIndex) {
+		for (let i = ownedIndex; i > targetIndex; i--) {
+			const hint = hints.get(group[i]) || 0;
+			cost -= scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
+		}
 	}
 
 	return cost;
@@ -243,6 +257,18 @@ export function calculateOwnedSkillCost(
 	}
 
 	return total;
+}
+
+export function calculateRemainingSP(
+	importedSP: number,
+	currentSkills: string[],
+	importedSkills: string[],
+	hints: ReadonlyMap<string, number> = new Map(),
+	fastLearner: boolean = false
+): number {
+	return importedSP -
+		calculateOwnedSkillCost(currentSkills, hints, fastLearner) +
+		calculateOwnedSkillCost(importedSkills, hints, fastLearner);
 }
 
 /**
@@ -366,7 +392,7 @@ export function isGeneralSkill(id: string): boolean {
 export function getBaseSkillsToTest(uma: UmaState, hideNotInGame: boolean = false): string[] {
 	return Object.keys(skilldata).filter(id => {
 		if (!isGeneralSkill(id) && !isEvolutionSkillForUma(id, uma.outfitId)) return false;
-		if (hideNotInGame && notInGameSkillSet.has(id)) return false;
+		if (hideNotInGame && notInGameSkillSet.has(id) && !isEvolutionSkillForUma(id, uma.outfitId)) return false;
 		return true;
 	});
 }
@@ -394,7 +420,7 @@ export function getSkillsForChartList(
 
 	return [...new Set(ids)].filter(id =>
 		Object.prototype.hasOwnProperty.call(skilldata, id) &&
-		(!hideNotInGame || !notInGameSkillSet.has(id))
+		(!hideNotInGame || !notInGameSkillSet.has(id) || isEvolutionSkillForUma(id, outfitId))
 	);
 }
 

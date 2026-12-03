@@ -1,10 +1,16 @@
 import test from 'tape';
-import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateSkillCost, filterChartSkillsByVisibility, getActivateableSkills, getBaseSkillsToTest, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
+import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateRemainingSP, calculateSkillCost, filterChartSkillsByVisibility, getActivateableSkills, getBaseSkillsToTest, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
 import skillmeta from '../../skill_meta.json';
 import courseData from '../course_data.json';
 import type { CourseData } from '../../uma-skill-tools/CourseData';
 import { buildRaceParameters } from './simulation-utils';
 import { defaultUmaState } from './uma-panel';
+
+function findPositiveCostSkillChain() {
+	return [...skillGroups.entries()].find(([, ids]) =>
+		ids.length > 1 && ids.slice(0, 2).every(id => skillmeta[id]?.baseCost > 0)
+	);
+}
 
 test('chart visibility filters exclude hidden skills before simulation', t => {
 	const ids = ['200011', '200142', '200013', '202731'];
@@ -68,6 +74,28 @@ test('skill list modes select imported hints, inherited skills, and saved custom
 	const baseSkills = getBaseSkillsToTest({ ...defaultUmaState, outfitId: '100101' });
 	t.ok(baseSkills.includes('100101111'), 'the base simulation list includes the selected Uma evolution');
 	t.notOk(baseSkills.includes('100102111'), 'the base simulation list excludes another outfit evolution');
+	const staleDataBaseSkills = getBaseSkillsToTest({ ...defaultUmaState, outfitId: '100202' }, true);
+	t.ok(staleDataBaseSkills.includes('100202111'), 'the selected Uma evolution bypasses stale not-in-game metadata');
+	t.end();
+});
+
+test('selected Uma evolutions bypass the not-in-game filter without replacing gold skills', t => {
+	const outfitId = '100202';
+	const evolutionId = '100202111';
+	const goldSkillId = '200541';
+	const listedSkills = getSkillsForChartList('all', new Map(), [], true, outfitId);
+	const filteredSkills = filterChartSkillsByVisibility(listedSkills, {
+		hideOwned: false,
+		hidePurple: false,
+		hideNotInGame: true,
+		ownedSkills: new Map(),
+		hiddenSkills: new Set(),
+		outfitId,
+	});
+
+	t.ok(listedSkills.includes(evolutionId), 'the selected Uma evolution is included even if not-in-game metadata is stale');
+	t.ok(filteredSkills.includes(evolutionId), 'visibility filtering keeps the selected Uma evolution');
+	t.ok(filteredSkills.includes(goldSkillId), 'the related gold skill remains available as a fallback');
 	t.end();
 });
 
@@ -126,6 +154,8 @@ test('imported evolutionary hints are limited to the selected outfit', t => {
 
 	t.equal(hints['100101111'], 2, 'the selected outfit evolution hint is kept');
 	t.notOk(Object.prototype.hasOwnProperty.call(hints, '100102111'), 'another outfit evolution hint is discarded');
+	const staleDataHint = addImplicitZeroHintSkills({ '100202111': 2 }, '100202');
+	t.equal(staleDataHint['100202111'], 2, 'a selected outfit evolution hint bypasses stale not-in-game metadata');
 	t.end();
 });
 
@@ -159,7 +189,7 @@ test('grade-down hints do not infer unavailable upgrade skills', t => {
 });
 
 test('skill SP cost deducts owned prerequisites and Fast Learner discount', t => {
-	const chain = [...skillGroups.entries()].find(([, ids]) => ids.length > 1);
+	const chain = findPositiveCostSkillChain();
 	t.ok(chain, 'skill data includes an upgrade chain');
 	if (!chain) {
 		t.end();
@@ -178,11 +208,12 @@ test('skill SP cost deducts owned prerequisites and Fast Learner discount', t =>
 	t.ok(prerequisiteOwnedCost < regularCost);
 	t.equal(alreadyOwnedCost, regularCost, 'owned skill retains its acquisition cost in the chart');
 	t.ok(fastLearnerCost < regularCost);
+	t.ok(calculateSkillCost(baseSkill, new Map(), new Map([[groupId, upgrade]])) < 0, 'downgrading from an upgrade refunds SP');
 	t.end();
 });
 
 test('owned skill SP total counts prerequisite tiers once', t => {
-	const chain = [...skillGroups.entries()].find(([, ids]) => ids.length > 1);
+	const chain = findPositiveCostSkillChain();
 	t.ok(chain, 'skill data includes an upgrade chain');
 	if (!chain) {
 		t.end();
@@ -206,6 +237,37 @@ test('owned skill SP total applies hint and Fast Learner discounts', t => {
 	t.equal(calculateOwnedSkillCost([skillId], hints), 63, 'hint discounts preserve exact integer prices');
 	t.equal(calculateOwnedSkillCost([skillId], hints, true), 56);
 	t.equal(calculateSkillCost(skillId, hints, new Map()), 63);
+	t.end();
+});
+
+test('remaining SP counts only skill costs added after import', t => {
+	const chain = findPositiveCostSkillChain();
+	t.ok(chain, 'skill data includes an upgrade chain');
+	if (!chain) {
+		t.end();
+		return;
+	}
+
+	const [groupId, ids] = chain;
+	const baseSkill = ids[0];
+	const upgrade = ids[1];
+	const importedSP = 250;
+	const importedSkills = [baseSkill];
+
+	t.equal(
+		calculateRemainingSP(importedSP, importedSkills, importedSkills),
+		importedSP,
+		'imported skills are already accounted for in the imported SP balance',
+	);
+	t.equal(
+		calculateRemainingSP(importedSP, [upgrade], importedSkills),
+		importedSP - calculateSkillCost(upgrade, new Map(), new Map([[groupId, baseSkill]])),
+		'adding an upgrade deducts only its incremental SP cost',
+	);
+	t.ok(
+		calculateRemainingSP(importedSP, [baseSkill], [upgrade]) > importedSP,
+		'downgrading an imported upgrade refunds its SP difference',
+	);
 	t.end();
 });
 
