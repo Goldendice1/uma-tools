@@ -76,6 +76,13 @@ export function validateAndParseUmaJson(json: any): UmaState | null {
 		const baseId = id.split('-')[0];
 		return (skilldata as Record<string, any>)[baseId];
 	});
+	const importedSkills = Array.isArray(json.importedSkills)
+		? json.importedSkills.filter((id: unknown): id is string =>
+			typeof id === 'string' && (skilldata as Record<string, any>)[id]
+		)
+		: typeof json.remainingSP === 'number' && Number.isFinite(json.remainingSP)
+			? validSkills
+			: [];
 
 	const validHints = parseSkillHints(json.skillHints);
 	const importedHints = Object.keys(validHints).length > 0
@@ -114,8 +121,9 @@ export function validateAndParseUmaJson(json: any): UmaState | null {
 		distanceAptitude: json.distanceAptitude,
 		surfaceAptitude: json.surfaceAptitude,
 		strategyAptitude: json.strategyAptitude,
-		mood: json.mood,
+		mood: 0,
 		skills: validSkills,
+		importedSkills,
 		remainingSP: typeof json.remainingSP === 'number' && Number.isFinite(json.remainingSP) ? Math.max(0, Math.floor(json.remainingSP)) : undefined,
 		fastLearner: json.fastLearner === true,
 		skillHints,

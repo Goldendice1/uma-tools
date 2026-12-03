@@ -30,7 +30,7 @@ import { OCRModal } from './ocr-modal';
 import umas from '../umas.json';
 import icons from '../../icons.json';
 import skilldata from '../skill_data.json';
-import { calculateOwnedSkillCost } from './skill-chart-utils';
+import { calculateOwnedSkillCost, calculateRemainingSP } from './skill-chart-utils';
 import notInGame from '../not-in-game.json';
 
 // ============================================
@@ -94,6 +94,7 @@ export interface UmaState {
 	mood: Mood;
 	skills: string[];
 	forcedSkillPositions: Record<string, string>;
+	importedSkills?: string[];
 	remainingSP?: number;
 	fastLearner: boolean;
 	skillHints: Record<string, number>;
@@ -386,9 +387,18 @@ function CareerSettings({ state, onChange }: StatsGridProps) {
 			? numericValue
 			: Math.floor(numericValue);
 		if (value === undefined || (Number.isFinite(value) && value >= 0)) {
-			onChange({ [field]: value });
+			onChange({ [field]: value, importedSkills: state.skills });
 		}
 	};
+	const availableSP = state.remainingSP === undefined
+		? undefined
+		: calculateRemainingSP(
+			state.remainingSP,
+			state.skills,
+			state.importedSkills ?? [],
+			new Map(Object.entries(state.skillHints ?? {})),
+			state.fastLearner,
+		);
 
 	return (
 		<div class="v2-career-settings">
@@ -398,7 +408,7 @@ function CareerSettings({ state, onChange }: StatsGridProps) {
 					type="number"
 					min="0"
 					step="1"
-					value={state.remainingSP ?? ''}
+					value={availableSP ?? ''}
 					onInput={e => updateNumber('remainingSP', (e.target as HTMLInputElement).value)}
 				/>
 			</label>

@@ -5,8 +5,18 @@ import {
 	getSkillConditionMatches,
 	getTeamTrialCourseIds,
 	getTeamTrialSampleCount,
+	areSkillConditionsMatched,
 	TEAM_TRIAL_CATEGORIES,
 } from './team-trials-utils';
+
+test('condition matching is automatic for Team Trials and optional for single tracks', t => {
+	t.notOk(areSkillConditionsMatched(false, 'single'));
+	t.ok(areSkillConditionsMatched(true, 'single'));
+	for (const category of TEAM_TRIAL_CATEGORIES) {
+		t.ok(areSkillConditionsMatched(false, category.value), `${category.label} matches skill conditions by default`);
+	}
+	t.end();
+});
 
 test('Team Trials uses Global Sprint terminology for short-distance courses', t => {
 	t.equal(TEAM_TRIAL_CATEGORIES.find(category => category.value === 'short')?.label, 'Sprint');
@@ -179,6 +189,32 @@ test('condition weights use the supplied season and weather distributions', t =>
 		['spring', 'summer', 'fall', 'winter', 'sunny', 'cloudy', 'rain', 'snow']
 			.map(id => matches[id].variants[0].probability),
 		[0.4, 0.22, 0.12, 0.26, 0.58, 0.3, 0.11, 0.01]
+	);
+	t.end();
+});
+
+test('Team Trials condition variants override the single-track settings for skill availability', t => {
+	const matches = getSkillConditionMatches({
+		firmConditions: { alternatives: [{ condition: 'ground_condition==1' }] },
+		springRunner: { alternatives: [{ condition: 'season==1' }] },
+		cloudyDays: { alternatives: [{ condition: 'weather==2' }] },
+	});
+	const matchConditions = areSkillConditionsMatched(false, 'short');
+	const result = getViableSkillConditionMatches(
+		['firmConditions', 'springRunner', 'cloudyDays'],
+		matchConditions ? matches : undefined,
+		(id, overrides) => {
+			const race = { groundCondition: 4, season: 4, weather: 4, ...overrides };
+			return id === 'firmConditions' ? race.groundCondition === 1
+				: id === 'springRunner' ? race.season === 1
+					: race.weather === 2;
+		},
+	);
+
+	t.deepEqual(result.skills, ['firmConditions', 'springRunner', 'cloudyDays']);
+	t.deepEqual(
+		result.skills.map(id => result.conditions[id].variants[0].probability),
+		[0.77, 0.4, 0.3],
 	);
 	t.end();
 });

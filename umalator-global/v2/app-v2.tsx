@@ -28,6 +28,7 @@ import {
 // Skill chart utilities
 import {
   calculateOwnedSkillCost,
+  calculateRemainingSP,
   filterChartSkillsByVisibility,
   getActivateableSkills,
   getSkillsForChartList,
@@ -38,6 +39,7 @@ import {
   getViableSkillConditionMatches,
   getSkillConditionMatches,
   getTeamTrialCourseIds,
+  areSkillConditionsMatched,
   TEAM_TRIAL_CATEGORIES,
   type TeamTrialsCategory,
 } from "./team-trials-utils";
@@ -377,10 +379,10 @@ function App() {
   ], [customSkillLists, skillHints]);
 
   const skillConditionMatches = useMemo(
-    () => matchSkillConditions
+    () => areSkillConditionsMatched(matchSkillConditions, teamTrialsCategory)
       ? getSkillConditionMatches(skilldata as Record<string, { alternatives?: { condition?: string; precondition?: string }[] }>)
       : undefined,
-    [matchSkillConditions],
+    [matchSkillConditions, teamTrialsCategory],
   );
 
   // Simulation worker (for compare mode)
@@ -839,6 +841,7 @@ function App() {
       hideNotInGame,
       ownedSkills: hasSkills,
       hiddenSkills,
+      outfitId: uma1.outfitId,
     });
     const activateableByTest = new Map<string, Set<string>>();
     const { skills: activateableSkills, conditions: viableSkillConditions } =
@@ -1782,10 +1785,13 @@ function App() {
                           options={TEAM_TRIAL_SELECT_OPTIONS}
                           className="v2-skill-list-select"
                         />
-                        <label class="v2-switch" title="Match each skill's required season, weather, or track condition and weight its mean. Season: Spring 40%, Summer 22%, Fall 12%, Winter 26%. Weather: Sunny 58%, Cloudy 30%, Rainy 11%, Snowy 1%. Track condition: Firm 77%, Good 11%, Soft 7%, Heavy 5%. Turf and Dirt depend on the selected track.">
+                        <label class="v2-switch" title={teamTrialsCategory === "single"
+                          ? "Match each skill's required season, weather, or track condition and weight its results by probability. Season: Spring 40%, Summer 22%, Fall 12%, Winter 26%. Weather: Sunny 58%, Cloudy 30%, Rainy 11%, Snowy 1%. Track condition: Firm 77%, Good 11%, Soft 7%, Heavy 5%. Turf and Dirt depend on the selected track."
+                          : "Automatically matches each skill's required season, weather, or track condition and probability-weights its results across Team Trials."}>
                           <input
                             type="checkbox"
-                            checked={matchSkillConditions}
+                            checked={areSkillConditionsMatched(matchSkillConditions, teamTrialsCategory)}
+                            disabled={teamTrialsCategory !== "single"}
                             onChange={(event) => setMatchSkillConditions((event.target as HTMLInputElement).checked)}
                           />
                           <span class="v2-switch-slider" />
@@ -1866,24 +1872,38 @@ function App() {
                       </div>
                       <div class="v2-skill-chart-actions">
                         {uma1.remainingSP !== undefined && (() => {
+                          const importedSkills = uma1.importedSkills ?? [];
                           const usedSP = calculateOwnedSkillCost(
                             uma1.skills,
                             skillHints,
                             uma1.fastLearner,
                           );
-                          const badgeColor = uma1.remainingSP > 0
+                          const importedUsedSP = calculateOwnedSkillCost(
+                            importedSkills,
+                            skillHints,
+                            uma1.fastLearner,
+                          );
+                          const availableSP = calculateRemainingSP(
+                            uma1.remainingSP,
+                            uma1.skills,
+                            importedSkills,
+                            skillHints,
+                            uma1.fastLearner,
+                          );
+                          const netUsedSP = usedSP - importedUsedSP;
+                          const badgeColor = availableSP > 0
                             ? "success"
-                            : uma1.remainingSP === 0
+                            : availableSP === 0
                               ? "neutral"
                               : "danger";
                           return (
                             <span
                               class="v2-skill-sp-difference"
-                              title={`Available SP ${uma1.remainingSP.toLocaleString()}; estimated SP used ${usedSP.toLocaleString()}`}
+                              title={`Available SP ${availableSP.toLocaleString()}; estimated SP used since import ${netUsedSP.toLocaleString()}`}
                             >
                               SP remaining:
                               <strong class={`v2-badge v2-badge-${badgeColor}`}>
-                                {uma1.remainingSP.toLocaleString()} SP
+                                {availableSP.toLocaleString()} SP
                               </strong>
                             </span>
                           );
