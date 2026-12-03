@@ -92,4 +92,4 @@ jobs:
       - name: Trigger GitHub Pages deployment
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy-github-pages.yml --ref master
+        run: gh workflow run deploy-github-pages.yml --ref master --repo "$GITHUB_REPOSITORY"

@@ -87,7 +87,8 @@ export function validateAndParseUmaJson(json: any): UmaState | null {
 		);
 	const skillHints = addImplicitZeroHintSkills(
 		importedHints,
-		typeof json.outfitId === 'string' ? json.outfitId : ''
+		typeof json.outfitId === 'string' ? json.outfitId : '',
+		validSkills
 	);
 
 	// Parse forcedSkillPositions - validate it's an object with string values

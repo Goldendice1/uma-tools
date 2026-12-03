@@ -832,6 +832,7 @@ function App() {
       skillHints,
       customSkillLists,
       hideNotInGame,
+      uma1.outfitId,
     ), {
       hideOwned,
       hidePurple,
@@ -1870,20 +1871,19 @@ function App() {
                             skillHints,
                             uma1.fastLearner,
                           );
-                          const difference = uma1.remainingSP - usedSP;
-                          const badgeColor = difference > 0
+                          const badgeColor = uma1.remainingSP > 0
                             ? "success"
-                            : difference < 0
-                              ? "danger"
-                              : "neutral";
+                            : uma1.remainingSP === 0
+                              ? "neutral"
+                              : "danger";
                           return (
                             <span
                               class="v2-skill-sp-difference"
-                              title={`SP remaining ${uma1.remainingSP.toLocaleString()} − SP used ${usedSP.toLocaleString()}`}
+                              title={`Available SP ${uma1.remainingSP.toLocaleString()}; estimated SP used ${usedSP.toLocaleString()}`}
                             >
                               SP remaining:
                               <strong class={`v2-badge v2-badge-${badgeColor}`}>
-                                {difference.toLocaleString()} SP
+                                {uma1.remainingSP.toLocaleString()} SP
                               </strong>
                             </span>
                           );
