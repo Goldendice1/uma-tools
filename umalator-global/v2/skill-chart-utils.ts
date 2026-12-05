@@ -131,7 +131,8 @@ export function addImplicitZeroHintSkills(
 		const group = groupId ? skillGroups.get(groupId) : undefined;
 		if (!group) continue;
 		for (const relatedSkillId of group) {
-			if (skilldata[relatedSkillId].rarity === skilldata[skillId].rarity) {
+			if (skilldata[relatedSkillId].rarity === skilldata[skillId].rarity ||
+				isEvolutionSkillForUma(relatedSkillId, outfitId)) {
 				addHint(relatedSkillId, hintLevel);
 			}
 		}
@@ -190,26 +191,47 @@ export function calculateSkillCost(
 	const targetIndex = group.indexOf(id);
 	if (targetIndex < 0) return 0;
 	const ownedIndex = existing ? group.indexOf(existing) : -1;
+	const firstUnownedIndex = ownedIndex >= targetIndex ? -1 : ownedIndex;
 	let cost = 0;
-
-	if (targetIndex === ownedIndex) {
-		for (let i = 0; i <= targetIndex; i++) {
-			const hint = hints.get(group[i]) || 0;
-			cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
-		}
-	} else if (targetIndex > ownedIndex) {
-		for (let i = ownedIndex + 1; i <= targetIndex; i++) {
-			const hint = hints.get(group[i]) || 0;
-			cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
-		}
-	} else if (targetIndex < ownedIndex) {
-		for (let i = ownedIndex; i > targetIndex; i--) {
-			const hint = hints.get(group[i]) || 0;
-			cost -= scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
-		}
+	for (let i = firstUnownedIndex + 1; i <= targetIndex; ++i) {
+		const hint = hints.get(group[i]) || 0;
+		cost += scaleBaseCost(skillmeta[group[i]].baseCost, hint, fastLearner);
 	}
 
 	return cost;
+}
+
+export function calculateSkillRefund(
+	id: string,
+	ownedSkills: ReadonlyMap<string, string>,
+	hints: ReadonlyMap<string, number> = new Map(),
+	fastLearner: boolean = false
+): number {
+	const groupId = skillmeta[id]?.groupId;
+	const ownedId = groupId ? ownedSkills.get(groupId) : undefined;
+	if (!ownedId || !groupId) return 0;
+
+	const refund = calculateOwnedSkillCost([ownedId], hints, fastLearner) -
+		(id === ownedId ? 0 : calculateOwnedSkillCost([id], hints, fastLearner));
+	return Math.max(0, refund);
+}
+
+export function getRefundableSkills(
+	ownedSkills: ReadonlyMap<string, string>,
+	hints: ReadonlyMap<string, number> = new Map(),
+	fastLearner: boolean = false
+): string[] {
+	const refundable: string[] = [];
+	for (const [groupId, ownedId] of ownedSkills) {
+		const group = skillGroups.get(groupId);
+		if (!group?.includes(ownedId)) continue;
+		for (const id of group) {
+			if (calculateSkillRefund(id, ownedSkills, hints, fastLearner) > 0) {
+				refundable.push(id);
+			}
+		}
+	}
+	return refundable;
 }
 
 /**
@@ -402,13 +424,17 @@ export function getSkillsForChartList(
 	hints: Map<string, number>,
 	customLists: SavedSkillList[],
 	hideNotInGame: boolean,
-	outfitId: string = ''
+	outfitId: string = '',
+	ownedSkills: ReadonlyMap<string, string> = new Map(),
+	fastLearner: boolean = false
 ): string[] {
 	let ids: string[];
 	if (selection === 'inherited') {
 		ids = Object.keys(skilldata).filter(id => id[0] === '9');
 	} else if (selection === 'hints') {
 		ids = Array.from(hints.keys());
+	} else if (selection === 'refunds') {
+		ids = getRefundableSkills(ownedSkills, hints, fastLearner);
 	} else if (selection.startsWith('custom:')) {
 		const list = customLists.find(item => `custom:${item.id}` === selection);
 		ids = list?.skillIds ?? [];

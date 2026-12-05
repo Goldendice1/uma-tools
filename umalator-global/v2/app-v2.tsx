@@ -32,6 +32,7 @@ import {
   filterChartSkillsByVisibility,
   getActivateableSkills,
   getSkillsForChartList,
+  getRefundableSkills,
 } from "./skill-chart-utils";
 import { loadSavedSkillLists, saveSkillLists } from "./skill-lists";
 import { SkillListManager } from "./skill-list-manager";
@@ -371,18 +372,15 @@ function App() {
     }
   }, [customSkillLists, skillListSelection]);
 
-  const skillListOptions = useMemo(() => [
-    { value: "all", label: "All general skills" },
-    { value: "inherited", label: "All inherited skills" },
-    { value: "hints", label: `Available hints (${skillHints.size})` },
-    ...customSkillLists.map(list => ({ value: `custom:${list.id}`, label: list.name })),
-  ], [customSkillLists, skillHints]);
-
   const skillConditionMatches = useMemo(
-    () => areSkillConditionsMatched(matchSkillConditions, teamTrialsCategory)
+    () => areSkillConditionsMatched(
+      matchSkillConditions,
+      teamTrialsCategory,
+      skillListSelection === "hints",
+    )
       ? getSkillConditionMatches(skilldata as Record<string, { alternatives?: { condition?: string; precondition?: string }[] }>)
       : undefined,
-    [matchSkillConditions, teamTrialsCategory],
+    [matchSkillConditions, teamTrialsCategory, skillListSelection],
   );
 
   // Simulation worker (for compare mode)
@@ -510,6 +508,14 @@ function App() {
     });
     return map;
   }, [uma1.skills]);
+
+  const skillListOptions = useMemo(() => [
+    { value: "all", label: "All general skills" },
+    { value: "inherited", label: "All inherited skills" },
+    { value: "hints", label: `Available hints (${skillHints.size})` },
+    { value: "refunds", label: `SP refunds (${getRefundableSkills(hasSkills, skillHints, uma1.fastLearner).length})` },
+    ...customSkillLists.map(list => ({ value: `custom:${list.id}`, label: list.name })),
+  ], [customSkillLists, skillHints, hasSkills, uma1.fastLearner]);
 
   // ============================================
   // AUTO-SAVE EFFECTS
@@ -737,13 +743,17 @@ function App() {
     if (!groupId) return;
 
     setUma1((prev) => {
+      const isRemoval = skillListSelection === "refunds" && prev.skills.includes(skillId);
       // Remove any existing skill in the same group, then add the new skill
       const filteredSkills = prev.skills.filter(
         (id) => skillmeta[id]?.groupId !== groupId,
       );
-      return { ...prev, skills: [...filteredSkills, skillId] };
+      return {
+        ...prev,
+        skills: isRemoval ? filteredSkills : [...filteredSkills, skillId],
+      };
     });
-  }, []);
+  }, [skillListSelection]);
 
   // Show skill info popover (click on skill icon)
   const handleShowSkillInfo = useCallback((skillId: string) => {
@@ -835,6 +845,8 @@ function App() {
       customSkillLists,
       hideNotInGame,
       uma1.outfitId,
+      hasSkills,
+      uma1.fastLearner,
     ), {
       hideOwned,
       hidePurple,
@@ -1785,13 +1797,19 @@ function App() {
                           options={TEAM_TRIAL_SELECT_OPTIONS}
                           className="v2-skill-list-select"
                         />
-                        <label class="v2-switch" title={teamTrialsCategory === "single"
-                          ? "Match each skill's required season, weather, or track condition and weight its results by probability. Season: Spring 40%, Summer 22%, Fall 12%, Winter 26%. Weather: Sunny 58%, Cloudy 30%, Rainy 11%, Snowy 1%. Track condition: Firm 77%, Good 11%, Soft 7%, Heavy 5%. Turf and Dirt depend on the selected track."
-                          : "Automatically matches each skill's required season, weather, or track condition and probability-weights its results across Team Trials."}>
+                        <label class="v2-switch" title={teamTrialsCategory !== "single"
+                          ? "Automatically matches each skill's required season, weather, or track condition and probability-weights its results across Team Trials."
+                          : skillListSelection === "hints"
+                            ? "Automatically matches each imported hint's required season, weather, or track condition and probability-weights its results."
+                            : "Match each skill's required season, weather, or track condition and weight its results by probability. Season: Spring 40%, Summer 22%, Fall 12%, Winter 26%. Weather: Sunny 58%, Cloudy 30%, Rainy 11%, Snowy 1%. Track condition: Firm 77%, Good 11%, Soft 7%, Heavy 5%. Turf and Dirt depend on the selected track."}>
                           <input
                             type="checkbox"
-                            checked={areSkillConditionsMatched(matchSkillConditions, teamTrialsCategory)}
-                            disabled={teamTrialsCategory !== "single"}
+                            checked={areSkillConditionsMatched(
+                              matchSkillConditions,
+                              teamTrialsCategory,
+                              skillListSelection === "hints",
+                            )}
+                            disabled={teamTrialsCategory !== "single" || skillListSelection === "hints"}
                             onChange={(event) => setMatchSkillConditions((event.target as HTMLInputElement).checked)}
                           />
                           <span class="v2-switch-slider" />
@@ -1955,6 +1973,8 @@ function App() {
                         hints={skillHints}
                         fastLearner={uma1.fastLearner}
                         hasSkills={hasSkills}
+                        isRefundList={skillListSelection === "refunds"}
+                        outfitId={uma1.outfitId}
                         updateHint={handleUpdateSkillHint}
                         onRunTypeChange={setChartRunType}
                         onSelectionChange={setSelectedSkillForChart}

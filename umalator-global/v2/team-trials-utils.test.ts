@@ -12,6 +12,7 @@ import {
 test('condition matching is automatic for Team Trials and optional for single tracks', t => {
 	t.notOk(areSkillConditionsMatched(false, 'single'));
 	t.ok(areSkillConditionsMatched(true, 'single'));
+	t.ok(areSkillConditionsMatched(false, 'single', true), 'the available-hints list always evaluates required race conditions');
 	for (const category of TEAM_TRIAL_CATEGORIES) {
 		t.ok(areSkillConditionsMatched(false, category.value), `${category.label} matches skill conditions by default`);
 	}
@@ -170,6 +171,18 @@ test('skills without a viable condition test are omitted; unconditioned skills t
 	t.deepEqual(result.skills, ['available', 'unconditioned']);
 	t.deepEqual(result.conditions.available.variants.map(item => item.overrides), [{ season: 2 }]);
 	t.notOk(result.conditions.unconditioned);
+	t.end();
+});
+
+test('Team Trials retains a skill viable on only some tracks in the collection', t => {
+	const sprintTrackSupportsCornerSkill = [false, true, false];
+	const result = getViableSkillConditionMatches(
+		['corner-skill'],
+		undefined,
+		() => sprintTrackSupportsCornerSkill.some(supportsSkill => supportsSkill),
+	);
+
+	t.deepEqual(result.skills, ['corner-skill'], 'the skill remains listed when one Sprint track supports it');
 	t.end();
 });
 

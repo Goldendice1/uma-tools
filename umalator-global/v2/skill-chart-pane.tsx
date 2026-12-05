@@ -16,7 +16,7 @@ import {
 } from '@tanstack/react-table';
 
 import type { SkillChartResult } from './skill-chart-types';
-import { calculateSkillCost, isSkillHiddenByChartFilters, umaForUniqueSkill } from './skill-chart-utils';
+import { calculateSkillCost, calculateSkillRefund, isSkillHiddenByChartFilters, umaForUniqueSkill } from './skill-chart-utils';
 import skillnames from '../skillnames.json';
 import skillmeta from '../../skill_meta.json';
 import umas from '../../umas.json';
@@ -28,6 +28,8 @@ interface SkillChartPaneProps {
 	hints: Map<string, number>;
 	fastLearner: boolean;
 	hasSkills: Map<string, string>;
+	isRefundList: boolean;
+	outfitId: string;
 	updateHint: (id: string, hint: number) => void;
 	onRunTypeChange: (type: string) => void;
 	onSelectionChange: (skillId: string) => void;
@@ -174,9 +176,10 @@ export function SkillChartPane(props: SkillChartPaneProps) {
 			hideNotInGame: props.hideNotInGame,
 			ownedSkills: props.hasSkills,
 			hiddenSkills: props.hiddenSkills,
+			outfitId: props.outfitId,
 		};
 		return props.data.filter(row => !isSkillHiddenByChartFilters(row.id, filters));
-	}, [props.data, props.hideOwned, props.hidePurple, props.hideNotInGame, props.hasSkills, props.hiddenSkills]);
+	}, [props.data, props.hideOwned, props.hidePurple, props.hideNotInGame, props.hasSkills, props.hiddenSkills, props.outfitId]);
 
 	const columns: ColumnDef<SkillChartResult, any>[] = useMemo(() => [{
 		id: 'hide',
@@ -241,7 +244,19 @@ export function SkillChartPane(props: SkillChartPaneProps) {
 			return +(bc < ac) - +(ac < bc);
 		},
 		sortDescFirst: false
-	}, {
+	}, ...(props.isRefundList ? [{
+		header: (c: any) => <span
+			title="SP recovered by downgrading or removing this skill"
+			onClick={c.header.column.getToggleSortingHandler()}
+		>SP Refund</span>,
+		id: 'sprefund',
+		accessorFn: (row: SkillChartResult) =>
+			calculateSkillRefund(row.id, props.hasSkills, props.hints, props.fastLearner),
+		cell: (info: any) => info.getValue() > 0
+			? <span>{info.getValue().toLocaleString()} SP</span>
+			: <span>—</span>,
+		sortDescFirst: true,
+	} as ColumnDef<SkillChartResult, any>] : []), {
 		header: (c) => <span onClick={c.header.column.getToggleSortingHandler()}>L / SP</span>,
 		id: 'bsp',
 		accessorFn: (row) => row.mean / calculateSkillCost(row.id, props.hints, props.hasSkills, props.fastLearner),
@@ -257,9 +272,15 @@ export function SkillChartPane(props: SkillChartPaneProps) {
 			return xf && yf ? +(y < x) - +(x < y) : +xf - +yf;
 		},
 		sortDescFirst: true
-	}], [selectedType, props.showUmaIcons, props.hints, props.fastLearner, props.hasSkills, radioGroup, props.onHideSkill]);
+	}], [selectedType, props.showUmaIcons, props.hints, props.fastLearner, props.hasSkills, props.isRefundList, radioGroup, props.onHideSkill]);
 
-	const [sorting, setSorting] = useState<SortingState>([{ id: 'bsp', desc: true }]);
+	const [sorting, setSorting] = useState<SortingState>([{
+		id: props.isRefundList ? 'sprefund' : 'bsp',
+		desc: true,
+	}]);
+	useEffect(() => {
+		setSorting([{ id: props.isRefundList ? 'sprefund' : 'bsp', desc: true }]);
+	}, [props.isRefundList]);
 
 	const table = useReactTable({
 		columns,
