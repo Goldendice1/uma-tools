@@ -1,5 +1,5 @@
 import test from 'tape';
-import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateRemainingSP, calculateSkillCost, filterChartSkillsByVisibility, getActivateableSkills, getBaseSkillsToTest, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
+import { addImplicitZeroHintSkills, calculateOwnedSkillCost, calculateRemainingSP, calculateSkillCost, calculateSkillRefund, filterChartSkillsByVisibility, getActivateableSkills, getBaseSkillsToTest, getRefundableSkills, getSkillsForChartList, isSkillHiddenByOwned, skillGroups } from './skill-chart-utils';
 import skillmeta from '../../skill_meta.json';
 import courseData from '../course_data.json';
 import type { CourseData } from '../../uma-skill-tools/CourseData';
@@ -125,6 +125,22 @@ test('implicit zero-level hints include prerequisites and awakenings but not the
 	t.end();
 });
 
+test('imported skill hints include matching outfit evolutions', t => {
+	const hints = addImplicitZeroHintSkills({
+		'200612': 1,
+		'200154': 1,
+		'200331': 3,
+		'200352': 3,
+	}, '105301');
+	const hintSkills = getSkillsForChartList('hints', new Map(Object.entries(hints)), [], true, '105301');
+
+	for (const id of ['200151', '200152', '200154', '200332', '200331', '200352', '105301111']) {
+		t.ok(hintSkills.includes(id), `${id} is available from the imported hints`);
+	}
+	t.notOk(hintSkills.includes('100101111'), 'evolutions for other outfits are not added');
+	t.end();
+});
+
 test('imported hints discard unreleased skills before inferring prerequisites', t => {
 	const hints = addImplicitZeroHintSkills({
 		'106701211': 1,
@@ -208,7 +224,20 @@ test('skill SP cost deducts owned prerequisites and Fast Learner discount', t =>
 	t.ok(prerequisiteOwnedCost < regularCost);
 	t.equal(alreadyOwnedCost, regularCost, 'owned skill retains its acquisition cost in the chart');
 	t.ok(fastLearnerCost < regularCost);
-	t.ok(calculateSkillCost(baseSkill, new Map(), new Map([[groupId, upgrade]])) < 0, 'downgrading from an upgrade refunds SP');
+	t.ok(calculateSkillCost(baseSkill, new Map(), new Map([[groupId, upgrade]])) > 0, 'downgrade candidates retain their regular acquisition cost');
+	t.ok(calculateSkillRefund(baseSkill, new Map([[groupId, upgrade]])) > 0, 'downgrading is shown as a separate refund');
+	t.equal(calculateSkillRefund(upgrade, new Map([[groupId, upgrade]])), calculateOwnedSkillCost([upgrade]), 'removing an owned skill refunds its full cost');
+	const ownedSkills = new Map([[groupId, upgrade]]);
+	t.deepEqual(
+		getRefundableSkills(ownedSkills).sort(),
+		[baseSkill, upgrade].sort(),
+		'refund list contains the downgrade and removal choices',
+	);
+	t.deepEqual(
+		getSkillsForChartList('refunds', new Map(), [], false, '', ownedSkills),
+		getRefundableSkills(ownedSkills),
+		'refund candidates are available as a separate chart list',
+	);
 	t.end();
 });
 
@@ -268,6 +297,7 @@ test('remaining SP counts only skill costs added after import', t => {
 		calculateRemainingSP(importedSP, [baseSkill], [upgrade]) > importedSP,
 		'downgrading an imported upgrade refunds its SP difference',
 	);
+	t.ok(calculateSkillCost(baseSkill, new Map(), new Map([[groupId, upgrade]])) > 0, 'refund suggestions do not turn acquisition cost negative');
 	t.end();
 });
 

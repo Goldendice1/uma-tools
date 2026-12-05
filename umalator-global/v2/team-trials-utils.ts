@@ -13,9 +13,10 @@ export const TEAM_TRIAL_CATEGORIES: { value: TeamTrialsCategory; label: string }
 
 export function areSkillConditionsMatched(
 	requested: boolean,
-	selection: TeamTrialsSelection
+	selection: TeamTrialsSelection,
+	availableHintsOnly: boolean = false
 ): boolean {
-	return requested || selection !== 'single';
+	return requested || selection !== 'single' || availableHintsOnly;
 }
 
 const LONGCHAMP_TRACK_ID = 10201;
