@@ -60,11 +60,9 @@ export function isPurpleSkill(id: string): boolean {
 }
 
 function isEvolutionSkillForUma(skillId: string, outfitId: string): boolean {
-	return skilldata[skillId]?.rarity === 6 && (
-		skillId[0] === '4' ||
-		skillId === '92111091' ||
-		(outfitId.length === 6 && skillId.startsWith(outfitId))
-	);
+	return skilldata[skillId]?.rarity === 6 &&
+		outfitId.length === 6 &&
+		skillId.startsWith(outfitId);
 }
 
 /**
@@ -385,13 +383,8 @@ export function getActivateableSkills(
 	});
 }
 
-/**
- * List of pink (unique) skills that are universally accessible
- * - Welfare/collaboration event alternate unique inherits
- * - Skills starting with '4' (scenario skills)
- */
-const universallyAccessiblePinks = ['92111091' /* welfare kraft alt pink unique inherit */]
-	.concat(Object.keys(skilldata).filter(id => id[0] === '4'));
+/** Pink unique skills that are universally accessible through inheritance. */
+const universallyAccessiblePinks = new Set(['92111091' /* welfare/collaboration alternate unique inherit */]);
 
 /**
  * Check if a skill is a "general" skill that should be tested in chart mode
@@ -399,7 +392,7 @@ const universallyAccessiblePinks = ['92111091' /* welfare kraft alt pink unique 
  * - OR universally accessible pink skills
  */
 export function isGeneralSkill(id: string): boolean {
-	return skilldata[id]?.rarity < 3 || universallyAccessiblePinks.indexOf(id) > -1;
+	return skilldata[id]?.rarity < 3 || universallyAccessiblePinks.has(id);
 }
 
 /**

@@ -131,13 +131,34 @@ test('imported skill hints include matching outfit evolutions', t => {
 		'200154': 1,
 		'200331': 3,
 		'200352': 3,
+		'200462': 1,
+		'201592': 1,
+		'200972': 1,
+		'200362': 1,
+		'201662': 1,
 	}, '105301');
 	const hintSkills = getSkillsForChartList('hints', new Map(Object.entries(hints)), [], true, '105301');
 
-	for (const id of ['200151', '200152', '200154', '200332', '200331', '200352', '105301111']) {
+	for (const id of [
+		'200151', '200152', '200154', '200332', '200331', '200352',
+		'105301111', '105301121', '105301211',
+	]) {
 		t.ok(hintSkills.includes(id), `${id} is available from the imported hints`);
 	}
+	for (const id of ['407021', '407051', '408011', '408041', '409061', '410021', '412011']) {
+		t.notOk(hintSkills.includes(id), `${id} is an evolution for a different Uma and is excluded`);
+	}
 	t.notOk(hintSkills.includes('100101111'), 'evolutions for other outfits are not added');
+	const allSkills = getSkillsForChartList('all', new Map(), [], false, '105301');
+	t.ok(allSkills.includes('105301111'), 'the selected outfit evolution remains in the full skill list');
+	for (const id of ['407021', '407051', '408011', '408041', '409061', '410021', '412011']) {
+		t.notOk(allSkills.includes(id), `${id} is not in the full skill list for this outfit`);
+	}
+	const chartSkills = getBaseSkillsToTest({ ...defaultUmaState, outfitId: '105301' });
+	t.ok(chartSkills.includes('105301111'), 'the selected outfit evolution is simulated');
+	for (const id of ['407021', '407051', '408011', '408041', '409061', '410021', '412011']) {
+		t.notOk(chartSkills.includes(id), `${id} is not simulated for this outfit`);
+	}
 	t.end();
 });
 
